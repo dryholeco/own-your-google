@@ -64,6 +64,32 @@ JSON_DUP_ON_EXT_RE = re.compile(
 )
 
 
+def paths_overlap(path_a: Path | str, path_b: Path | str) -> bool:
+    """True if real paths are equal or one contains the other.
+
+    Both paths are resolved with os.path.realpath (symlinks followed)
+    before os.path.commonpath is used.
+    """
+    real_a = os.path.realpath(path_a)
+    real_b = os.path.realpath(path_b)
+    try:
+        common = os.path.commonpath([real_a, real_b])
+    except ValueError:
+        # Different drives or otherwise no common prefix.
+        return False
+    return common == real_a or common == real_b
+
+
+def overlap_error(output: Path | str, other: Path | str, other_label: str) -> str:
+    return (
+        f"--output {os.path.realpath(output)!r} overlaps {other_label} "
+        f"{os.path.realpath(other)!r}: they are the same path, or one is "
+        f"inside the other. Choose an output directory that is not inside "
+        f"an input path and does not contain one."
+    )
+
+
+
 def is_media(path: Path) -> bool:
     return path.is_file() and path.suffix.lower() in MEDIA_EXT
 
@@ -333,7 +359,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         required=True,
-        help="New directory for copies and a mapping report (must not be inside --source)",
+        help="New directory for copies and a mapping report (must not overlap --source)",
     )
     parser.add_argument(
         "--apply",
@@ -360,15 +386,9 @@ def main(argv: list[str] | None = None) -> int:
     if not source.is_dir():
         print(f"--source is not a directory: {source}", file=sys.stderr)
         return 2
-    try:
-        if output.resolve() == source.resolve() or source.resolve() in output.resolve().parents:
-            print("--output must not be the source or inside the source.", file=sys.stderr)
-            return 2
-        if output.exists() and source.resolve() in output.resolve().parents:
-            print("--output must not be inside --source.", file=sys.stderr)
-            return 2
-    except OSError:
-        pass
+    if paths_overlap(source, output):
+        print(overlap_error(output, source, "--source"), file=sys.stderr)
+        return 2
 
     use_exif = (not args.no_exiftool) and exiftool_available()
     if args.apply and not args.no_exiftool and not use_exif:

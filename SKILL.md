@@ -9,7 +9,7 @@ description: >
 license: MIT
 metadata:
   version: "1.0"
-  source: "https://agentskills.io"
+  author: dryholeco
 ---
 
 # Own your Google

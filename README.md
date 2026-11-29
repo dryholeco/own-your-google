@@ -1,6 +1,6 @@
 # Own your Google
 
-A portable [Agent Skill](https://agentskills.io) that walks any compatible agent through backing up a Google account with official [Google Takeout](https://takeout.google.com). The agent interviews the user about products, formats, Drive (include vs back up manually), archive size, delivery, schedule, and storage, then guides the Takeout steps and optional verification or photo-date fixes.
+A portable skill that follows the [Agent Skills format](https://agentskills.io) and walks any compatible agent through backing up a Google account with official [Google Takeout](https://takeout.google.com). The agent interviews the user about products, formats, Drive (include vs back up manually), archive size, delivery, schedule, and storage, then guides the Takeout steps and optional verification or photo-date fixes.
 
 The skill is generic. It does not assume a particular person, email address, path, or machine.
 

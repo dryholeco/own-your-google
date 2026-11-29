@@ -9,6 +9,7 @@ created). Never modifies input files.
 from __future__ import annotations
 
 import argparse
+import os
 import hashlib
 import re
 import sys
@@ -55,6 +56,32 @@ MEDIA_EXT = {
 }
 POINTER_EXT = {".gdoc", ".gsheet", ".gslides", ".gdraw", ".gform", ".gtable", ".gsite"}
 CHUNK = 8 * 1024 * 1024
+
+
+def paths_overlap(path_a: Path | str, path_b: Path | str) -> bool:
+    """True if real paths are equal or one contains the other.
+
+    Both paths are resolved with os.path.realpath (symlinks followed)
+    before os.path.commonpath is used.
+    """
+    real_a = os.path.realpath(path_a)
+    real_b = os.path.realpath(path_b)
+    try:
+        common = os.path.commonpath([real_a, real_b])
+    except ValueError:
+        # Different drives or otherwise no common prefix.
+        return False
+    return common == real_a or common == real_b
+
+
+def overlap_error(output: Path | str, other: Path | str, other_label: str) -> str:
+    return (
+        f"--output {os.path.realpath(output)!r} overlaps {other_label} "
+        f"{os.path.realpath(other)!r}: they are the same path, or one is "
+        f"inside the other. Choose an output directory that is not inside "
+        f"an input path and does not contain one."
+    )
+
 
 
 def sha256_file(path: Path) -> str:
@@ -322,7 +349,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         "-o",
-        help="Directory to write report.txt and checksums.sha256 (created if needed)",
+        help="Directory to write report.txt and checksums.sha256 (must not overlap any input path)",
     )
     parser.add_argument(
         "--list-all",
@@ -348,6 +375,21 @@ def main(argv: list[str] | None = None) -> int:
     if not archives and not roots:
         print("No archives or directories to inspect.", file=sys.stderr)
         return 2
+
+    if args.output:
+        output = Path(args.output)
+        # User-supplied inputs plus discovered archive files and directory roots.
+        seen: set[str] = set()
+        candidates: list[Path] = []
+        for path in [Path(raw) for raw in args.paths] + list(archives) + list(roots):
+            key = os.path.realpath(path)
+            if key not in seen:
+                seen.add(key)
+                candidates.append(path)
+        for path in candidates:
+            if paths_overlap(output, path):
+                print(overlap_error(output, path, "input"), file=sys.stderr)
+                return 2
 
     report: list[str] = [
         "Google Takeout archive verification",
@@ -436,16 +478,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.output:
         out = Path(args.output)
         out.mkdir(parents=True, exist_ok=True)
-        # Refuse to write into an input path that is an archive file's parent? Allow
-        # a dedicated report dir even if it is next to the archives. Never overwrite
-        # an input archive.
-        for archive in archives:
-            if archive.resolve().parent == out.resolve() and archive.name in {
-                "report.txt",
-                "checksums.sha256",
-            }:
-                print("Refusing to overwrite an input file in the output directory.", file=sys.stderr)
-                return 2
         (out / "report.txt").write_text(text, encoding="utf-8")
         if checksum_lines:
             (out / "checksums.sha256").write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
